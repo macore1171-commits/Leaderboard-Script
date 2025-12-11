@@ -1,0 +1,69 @@
+local DataStore = game:GetService("DataStoreService"):GetOrderedDataStore("LeaderboardData")
+local Players = game:GetService("Players")
+local leaderboard = game.Workspace:WaitForChild("CoinsLeaderboard"):WaitForChild("Leaderboard")
+local ServerScriptService = game:GetService("ServerScriptService")
+local PlayerDataModule = require(ServerScriptService.DataStores.PlayerStore)
+
+-- Save player coins into OrderedDataStore
+Players.PlayerAdded:Connect(function(player)
+	task.wait(1)
+	local plrdata = PlayerDataModule.GetData(player)
+	if not plrdata then return end
+	local coins = plrdata.coins or 0
+
+	local success, err = pcall(function()
+		DataStore:SetAsync(player.UserId, coins)
+	end)
+
+	if success then
+		print("✅ Saved leaderboard data for " .. player.Name)
+	else
+		warn("⚠️ Failed to save data: " .. err)
+	end
+end)
+
+-- Update leaderboard display
+local function updateLB()
+	local success, pages = pcall(function()
+		return DataStore:GetSortedAsync(false, 5) -- false = descending
+	end)
+
+	if not success then
+		warn("⚠️ Failed to get leaderboard data")
+		return
+	end
+
+	local page = pages:GetCurrentPage()
+
+	-- Clear old labels
+	local frame = leaderboard.SurfaceGui.Frame
+	frame:ClearAllChildren()
+
+	-- Create new labels
+	for rank, entry in ipairs(page) do
+		local userId = tonumber(entry.key)
+		local name = "[Unknown]"
+
+		-- Get player name safely
+		local ok, result = pcall(function()
+			return Players:GetNameFromUserIdAsync(userId)
+		end)
+		if ok and result then
+			name = result
+		end
+
+		local textlabel = Instance.new("TextLabel")
+		textlabel.Parent = frame
+		textlabel.BackgroundTransparency = 0.5
+		textlabel.TextScaled = true
+		textlabel.Size = UDim2.new(1, 0, 0.2, 0)
+		textlabel.Position = UDim2.new(0, 0, (rank - 1) * 0.2, 0)
+		textlabel.Text = "Rank " .. rank .. " : " .. name .. " : " .. entry.value
+	end
+end
+
+-- Refresh leaderboard every 60 seconds
+while true do
+	updateLB()
+	task.wait(60)
+end
